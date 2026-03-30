@@ -1,61 +1,125 @@
-# New LangGraph Project
+# Hospital Agent
 
-[![CI](https://github.com/langchain-ai/new-langgraph-project/actions/workflows/unit-tests.yml/badge.svg)](https://github.com/langchain-ai/new-langgraph-project/actions/workflows/unit-tests.yml)
-[![Integration Tests](https://github.com/langchain-ai/new-langgraph-project/actions/workflows/integration-tests.yml/badge.svg)](https://github.com/langchain-ai/new-langgraph-project/actions/workflows/integration-tests.yml)
+> A reactive agent system built with LangGraph that processes requests from Redis streams.
 
-This template demonstrates a simple application implemented using [LangGraph](https://github.com/langchain-ai/langgraph), designed for showing how to get started with [LangGraph Server](https://langchain-ai.github.io/langgraph/concepts/langgraph_server/#langgraph-server) and using [LangGraph Studio](https://langchain-ai.github.io/langgraph/concepts/langgraph_studio/), a visual debugging IDE.
+## 🧠 Overview
 
-<div align="center">
-  <img src="./static/studio_ui.png" alt="Graph view in LangGraph studio UI" width="75%" />
-</div>
+This project implements a reactive agent designed to operate within a distributed system. It leverages LangGraph to manage conversational state and task processing, while integrating with Redis streams to asynchronously receive and queue requests. The agent's primary purpose is to listen for incoming tasks, process them according to its defined graph logic, and conditionally send responses back, making it suitable for event-driven architectures.
 
-The core logic defined in `src/agent/graph.py`, showcases an single-step application that responds with a fixed string and the configuration provided.
+## 🔨 What I Built
 
-You can extend this graph to orchestrate more complex agentic workflows that can be visualized and debugged in LangGraph Studio.
+The core of this project is a LangGraph stateful graph that acts as an intelligent agent. It is capable of:
 
-## Getting Started
+-   **Asynchronous Request Handling:** Continuously listens for new requests from a designated Redis stream using a background thread, ensuring non-blocking operation.
+-   **State Management:** Utilizes LangGraph's `StateGraph` to maintain and update the agent's internal state, including a queue of incoming requests.
 
-1. Install dependencies, along with the [LangGraph CLI](https://langchain-ai.github.io/langgraph/concepts/langgraph_cli/), which will be used to run the server.
+-   **Conditional Response Generation:** Features a `responder` node that intelligently decides whether to formulate and send a response based on the current context and processing status.
+-   **Modular Agent Design:** The agent's public interface is clearly defined, exposing the main graph object for easy integration into other applications.
+
+## 💭 Thought Process
+
+My approach to building this agent focused on creating a robust and reactive system. I chose LangGraph because of its powerful state management and ability to define complex, multi-step agent behaviors. Integrating with Redis streams was a key decision to enable a distributed, event-driven architecture, allowing the agent to passively listen for tasks rather than being actively polled. To achieve this, I decided to use a background thread for continuous Redis stream consumption, feeding events into the LangGraph state. This bypasses the typical direct LangGraph node invocation for initial data ingestion, making the agent truly reactive.
+
+A challenge encountered was ensuring careful state management and thread synchronization, especially when mixing background threads with the main LangGraph runtime. While the `state_lock` was introduced, its consistent application across all state modifications required careful consideration to prevent race conditions. Another interesting aspect was designing the `responder` node to make context-aware decisions about sending responses, adding a layer of intelligence to the agent's output.
+
+## 🛠️ Tools & Tech Stack
+
+| Layer           | Technology        |
+|-----------------|-------------------|
+| Language        | Python 3.x        |
+| Framework       | LangGraph         |
+| Core Libraries  | LangChain_Core    |
+| Messaging       | Redis             |
+| Utilities       | typing_extensions |
+| Concurrency     | threading, time   |
+| Data Structures | dataclasses       |
+| Testing         | pytest, AnyIO     |
+| Tracing         | LangSmith         |
+
+## 🚀 Getting Started
+
+### Prerequisites
+- Python >= 3.x
+- Redis server running (default: `localhost:6379`)
+
+### Installation
 
 ```bash
-cd path/to/your/app
-pip install -e . "langgraph-cli[inmem]"
+git clone https://github.com/rashadmin/hospital_agent.git
+cd hospital_agent
+pip install -r requirements.txt
 ```
 
-2. (Optional) Customize the code and project as needed. Create a `.env` file if you need to use secrets.
+### Run
+
+To run the agent, you would typically execute the main graph file. Ensure your Redis server is active.
 
 ```bash
-cp .env.example .env
+python -m src.agent
 ```
 
-If you want to enable LangSmith tracing, add your LangSmith API key to the `.env` file.
+### Testing
 
-```text
-# .env
-LANGSMITH_API_KEY=lsv2...
+The project includes both unit and integration tests.
+
+```bash
+pytest
 ```
 
-3. Start the LangGraph Server.
+## 📖 Usage
 
-```shell
-langgraph dev
+The agent listens for requests on a Redis stream named 'requests'. You can interact with it by pushing messages to this stream.
+
+### Example: Pushing a Request to Redis
+
+```python
+import redis
+import json
+import time
+
+r = redis.Redis(host='localhost', port=6379, db=0)
+
+# Example request
+request_data = {
+    "task_id": "12345",
+    "prompt": "Summarize the patient's medical history for the last month.",
+    "patient_id": "P001"
+}
+
+# Push the request to the 'requests' stream
+r.xadd('requests', {'data': json.dumps(request_data)})
+print(f"Sent request: {request_data}")
+
+# You might need to wait for the agent to process and potentially respond
+time.sleep(5)
+# You would then check for responses in a designated response stream or log
 ```
 
-For more information on getting started with LangGraph Server, [see here](https://langchain-ai.github.io/langgraph/tutorials/langgraph-platform/local-server/).
+### Example: Invoking the Graph Programmatically (for testing/direct interaction)
 
-## How to customize
+```python
+import asyncio
+from src.agent.graph import graph # Assuming graph is directly importable
 
-1. **Define runtime context**: Modify the `Context` class in the `graph.py` file to expose the arguments you want to configure per assistant. For example, in a chatbot application you may want to define a dynamic system prompt or LLM to use. For more information on runtime context in LangGraph, [see here](https://langchain-ai.github.io/langgraph/agents/context/?h=context#static-runtime-context).
+async def main():
+    # Example input for direct invocation
+    result = await graph.ainvoke({"requests": [{"task_id": "67890", "content": "Process this item."}]})
+    print(result)
 
-2. **Extend the graph**: The core logic of the application is defined in [graph.py](./src/agent/graph.py). You can modify this file to add new nodes, edges, or change the flow of information.
+if __name__ == "__main__":
+    asyncio.run(main())
+```
 
-## Development
+## 📚 Resources
 
-While iterating on your graph in LangGraph Studio, you can edit past state and rerun your app from previous states to debug specific nodes. Local changes will be automatically applied via hot reload.
+-   [LangGraph Documentation](https://langgraph.readthedocs.io/en/latest/) — Agent framework
+-   [LangChain Expression Language (LCEL) Config](https://python.langchain.com/docs/expression_language/config/) — Configuration for LangChain components
+-   [Redis Streams Documentation](https://redis.io/docs/latest/develop/data-structures/streams/) — Redis data structure for messaging
+-   [Python `threading` Documentation](https://docs.python.org/3/library/threading.html) — Python's threading module
+-   [Pytest Documentation](https://docs.pytest.org/en/latest/) — Python testing framework
+-   [AnyIO Documentation](https://anyio.readthedocs.io/en/stable/) — Asynchronous I/O bridge
+-   [LangSmith Testing Documentation](https://docs.smith.langchain.com/tracing/testing/) — LangSmith integration for testing
 
-Follow-up requests extend the same thread. You can create an entirely new thread, clearing previous history, using the `+` button in the top right.
+## 📄 License
 
-For more advanced features and examples, refer to the [LangGraph documentation](https://langchain-ai.github.io/langgraph/). These resources can help you adapt this template for your specific use case and build more sophisticated conversational agents.
-
-LangGraph Studio also integrates with [LangSmith](https://smith.langchain.com/) for more in-depth tracing and collaboration with teammates, allowing you to analyze and optimize your chatbot's performance.
-
+MIT © [rashadmin](https://github.com/rashadmin)
